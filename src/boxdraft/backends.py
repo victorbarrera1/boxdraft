@@ -85,13 +85,20 @@ class CliBackend:
         with tempfile.TemporaryDirectory(prefix="boxdraft-") as tmp:
             out = Path(tmp) / "detections.json"
             cmd = [
-                self.binary, "detect",
-                "--model", str(self.model),
-                "--input", str(image),
-                "--prompt", prompt,
-                "--mode", self.mode,
-                "--threads", str(self.threads),
-                "--output", str(out),
+                self.binary,
+                "detect",
+                "--model",
+                str(self.model),
+                "--input",
+                str(image),
+                "--prompt",
+                prompt,
+                "--mode",
+                self.mode,
+                "--threads",
+                str(self.threads),
+                "--output",
+                str(out),
             ]
             try:
                 proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout)
@@ -136,7 +143,10 @@ class CapiBackend:
         lib.la_capi_load.restype = ctypes.c_void_p
         lib.la_capi_free.argtypes = [ctypes.c_void_p]
         lib.la_capi_locate_path.argtypes = [
-            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_int,
         ]
         lib.la_capi_locate_path.restype = ctypes.c_void_p  # keep the pointer to free it
         lib.la_capi_free_string.argtypes = [ctypes.c_void_p]

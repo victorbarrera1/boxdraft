@@ -78,8 +78,13 @@ def test_cache_invalidated_by_new_classes_or_model(dataset, recorded, tmp_path):
 
 def test_per_class_prompts(dataset, recorded, tmp_path):
     backend = Counting(ReplayBackend(recorded))
-    run(dataset, tmp_path / "out", parse_class_spec("person, vehicle=bus|car"), backend,
-        prompt_mode="per-class")
+    run(
+        dataset,
+        tmp_path / "out",
+        parse_class_spec("person, vehicle=bus|car"),
+        backend,
+        prompt_mode="per-class",
+    )
     prompts = sorted({p for _, p in backend.calls})
     assert prompts == [
         "Locate all the instances that matches the following description: bus</c>car.",

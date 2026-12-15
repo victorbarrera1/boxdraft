@@ -3,8 +3,10 @@ import pytest
 from boxdraft.detections import Detection, DetectionFormatError, parse_detections
 
 # Exact byte format produced by la_capi.cpp / locate-anything-cli.
-REAL = '{"detections":[{"label":"person","box":[0.000,559.104,79.576,882.336]},' \
-       '{"label":"traffic light","box":[1.5,2.5,3.5,4.5]}]}'
+REAL = (
+    '{"detections":[{"label":"person","box":[0.000,559.104,79.576,882.336]},'
+    '{"label":"traffic light","box":[1.5,2.5,3.5,4.5]}]}'
+)
 
 
 def test_parses_real_output_format():
@@ -22,7 +24,10 @@ def test_empty_detections():
 def test_accepts_dict_and_bytes():
     assert len(parse_detections(REAL.encode())) == 2
     assert parse_detections({"detections": [{"label": "a", "box": [1, 2, 3, 4]}]})[0].box == (
-        1.0, 2.0, 3.0, 4.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
     )
 
 

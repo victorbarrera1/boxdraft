@@ -166,8 +166,11 @@ def run(
                 for prompt, forced in prompts:
                     dets: list[Detection] = backend.detect(path, prompt)
                     runs.append(
-                        {"prompt": prompt, "class": forced,
-                         "detections": [d.to_json() for d in dets]}
+                        {
+                            "prompt": prompt,
+                            "class": forced,
+                            "detections": [d.to_json() for d in dets],
+                        }
                     )
             except BackendError as exc:
                 rec["error"] = str(exc)
