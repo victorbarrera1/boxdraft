@@ -20,7 +20,7 @@ from typing import Any
 from PIL import Image
 
 from . import __version__
-from .backends import Backend, BackendError
+from .backends import Backend, BackendError, FatalBackendError
 from .classes import ClassMap, build_prompt
 from .detections import Detection, DetectionFormatError, parse_detections
 from .postprocess import Filters, clean
@@ -172,6 +172,8 @@ def run(
                             "detections": [d.to_json() for d in dets],
                         }
                     )
+            except FatalBackendError:
+                raise
             except BackendError as exc:
                 rec["error"] = str(exc)
                 summary.failed += 1
