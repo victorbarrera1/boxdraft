@@ -60,7 +60,11 @@
 <script>
 const D = JSON.parse(document.getElementById('data').textContent);
 const KEY = 'boxdraft-flags:' + location.pathname;
-const flags = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+// localStorage can be missing or blocked for file:// pages; flags then last for the visit only.
+const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const flags = new Set((() => {
+  try { return JSON.parse((store && store.getItem(KEY)) || '[]'); } catch (e) { return []; }
+})());
 const hidden = new Set();
 const el = (tag, attrs = {}, ...kids) => {
   const ns = ['svg','rect','text','g'].includes(tag) ? 'http://www.w3.org/2000/svg' : null;
@@ -126,7 +130,7 @@ function render() {
 }
 function toggle(file) {
   flags.has(file) ? flags.delete(file) : flags.add(file);
-  localStorage.setItem(KEY, JSON.stringify([...flags]));
+  try { if (store) store.setItem(KEY, JSON.stringify([...flags])); } catch (e) { /* read-only */ }
   render();
 }
 function zoom(img) {
