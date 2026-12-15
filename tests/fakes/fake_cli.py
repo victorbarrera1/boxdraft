@@ -9,7 +9,7 @@ import os
 import sys
 
 args = sys.argv[1:]
-opts = dict(zip(args[1::2], args[2::2]))
+opts = dict(zip(args[1::2], args[2::2], strict=False))
 if os.environ.get("FAKE_CLI_LOG"):
     with open(os.environ["FAKE_CLI_LOG"], "a", encoding="utf-8") as fh:
         fh.write(json.dumps(args) + "\n")

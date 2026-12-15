@@ -24,7 +24,7 @@ def test_cli_passes_upstream_arguments(fake_cli, model, tmp_path, monkeypatch):
     dets = be.detect(Path("street.jpg"), PROMPT)
     assert dets == [Detection("person", (10, 20, 50, 90))]
     argv = json.loads(log.read_text().splitlines()[0])
-    opts = dict(zip(argv[1::2], argv[2::2]))
+    opts = dict(zip(argv[1::2], argv[2::2], strict=False))
     assert argv[0] == "detect"
     assert opts["--model"] == str(model)
     assert opts["--prompt"] == PROMPT

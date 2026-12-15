@@ -36,3 +36,26 @@ def model(tmp_path):
     path = tmp_path / "model.gguf"
     path.write_bytes(b"GGUF placeholder")
     return path
+
+
+RECORDED = Path(__file__).parent / "data" / "recorded"
+SIZES = {"bus": (812, 1092), "coco_kitchen": (644, 448), "coco_skater": (644, 504)}
+
+
+@pytest.fixture
+def dataset(tmp_path):
+    """Blank images with the sizes of the recorded scenes, plus a nested one."""
+    from PIL import Image
+
+    root = tmp_path / "images"
+    (root / "street").mkdir(parents=True)
+    Image.new("RGB", SIZES["bus"], "gray").save(root / "street" / "bus.png")
+    Image.new("RGB", SIZES["coco_kitchen"], "white").save(root / "coco_kitchen.jpg")
+    Image.new("RGB", SIZES["coco_skater"], "black").save(root / "coco_skater.png")
+    (root / "notes.txt").write_text("not an image")
+    return root
+
+
+@pytest.fixture
+def recorded():
+    return RECORDED
