@@ -65,11 +65,22 @@ def boxes_frame(run: Path, labels: dict, img: dict, caption: str) -> Image.Image
         x1, y1, x2, y2 = (v * scale for v in b["box"])
         c = COLORS[b["class"] % len(COLORS)]
         d.rectangle([ox + x1, oy + y1, ox + x2, oy + y2], outline=c, width=3)
-        d.text((ox + x1 + 3, oy + y1 + 2), names[b["class"]], fill=(255, 255, 255), font=f,
-               stroke_width=2, stroke_fill=(0, 0, 0))
+        d.text(
+            (ox + x1 + 3, oy + y1 + 2),
+            names[b["class"]],
+            fill=(255, 255, 255),
+            font=f,
+            stroke_width=2,
+            stroke_fill=(0, 0, 0),
+        )
     d.text((W // 2, H - 40), caption, fill=FG, font=font(SANS, 17), anchor="mm")
-    d.text((W // 2, H - 16), f"{img['file']} · {len(img['boxes'])} draft boxes",
-           fill=DIM, font=font(SANS, 13), anchor="mm")
+    d.text(
+        (W // 2, H - 16),
+        f"{img['file']} · {len(img['boxes'])} draft boxes",
+        fill=DIM,
+        font=font(SANS, 13),
+        anchor="mm",
+    )
     return im
 
 
@@ -105,15 +116,17 @@ def main(run: Path, out: Path, images: Path, recorded: Path) -> None:
     frames.append((terminal(lines, "boxdraft"), 1800))
 
     labels = json.loads((run / "labels.json").read_text(encoding="utf-8"))
+    caption = "Draft boxes from LocateAnything-3B (recorded run), ready for review"
     for img in labels["images"]:
-        frames.append((boxes_frame(run, labels, img, "Draft boxes from LocateAnything-3B (recorded run), ready for review"), 2200))
+        frames.append((boxes_frame(run, labels, img, caption), 2200))
 
     lines = [(f"$ boxdraft stats {run.name}", ACCENT)]
     lines += [(t, FG) for t in sh(["boxdraft", "stats", str(run)])]
     lines += [("", FG), (f"$ head -3 {run.name}/yolo/labels/train/coco_skater.txt", ACCENT)]
     label_file = run / "yolo" / "labels" / "train" / "coco_skater.txt"
     lines += [(t, FG) for t in label_file.read_text().splitlines()[:3]]
-    lines += [("", FG), (f"$ boxdraft review {run.name}   # open review.html, flag bad boxes", ACCENT)]
+    review = f"$ boxdraft review {run.name}   # open review.html, flag bad boxes"
+    lines += [("", FG), (review, ACCENT)]
     frames.append((terminal(lines, "boxdraft"), 3500))
 
     first, *rest = [f for f, _ in frames]
