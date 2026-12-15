@@ -165,7 +165,7 @@ runs. Images in subfolders get flattened names (`street/bus.png` becomes
 
 ## Limitations
 
-- **Review before training.** In the demo the model labels pots and cans as
+- **Review before training.** In the demo the model labels cans and a bucket as
   "bottle". Open-vocabulary detectors confuse similar objects, miss small or
   crowded ones and sometimes box the whole image. boxdraft makes the mistakes
   easy to find; it does not remove them.
