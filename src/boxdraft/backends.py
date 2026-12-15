@@ -28,6 +28,10 @@ class BackendError(RuntimeError):
     """Raised when a backend cannot produce detections for an image."""
 
 
+class FatalBackendError(BackendError):
+    """Raised when no image can succeed (e.g. the model does not load): stop the run."""
+
+
 class Backend(Protocol):
     def identity(self) -> str:
         """A string that changes whenever results could change (used for caching)."""
@@ -105,10 +109,14 @@ class CliBackend:
             except subprocess.TimeoutExpired as exc:
                 raise BackendError(f"locate-anything-cli timed out on {image}") from exc
             if proc.returncode != 0:
-                tail = (proc.stderr or proc.stdout).strip().splitlines()[-3:]
+                output = (proc.stderr or proc.stdout).strip()
+                tail = " | ".join(output.splitlines()[-3:])
+                if "failed to load model" in output:
+                    raise FatalBackendError(
+                        f"locate-anything-cli could not load {self.model}: {tail}"
+                    )
                 raise BackendError(
-                    f"locate-anything-cli failed on {image} (exit {proc.returncode}): "
-                    + " | ".join(tail)
+                    f"locate-anything-cli failed on {image} (exit {proc.returncode}): {tail}"
                 )
             try:
                 return parse_detections(out.read_text(encoding="utf-8"))

@@ -150,3 +150,20 @@ def test_load_labels_errors(tmp_path):
     (tmp_path / "labels.json").write_text(json.dumps({"format": "other"}))
     with pytest.raises(ValueError):
         load_labels(tmp_path)
+
+
+def test_fatal_error_stops_run(dataset, tmp_path):
+    from boxdraft.backends import FatalBackendError
+
+    class Broken:
+        def identity(self):
+            return "broken"
+
+        def detect(self, image, prompt):
+            raise FatalBackendError("model did not load")
+
+        def close(self):
+            pass
+
+    with pytest.raises(FatalBackendError):
+        run(dataset, tmp_path / "out", CLASSES, Broken())
