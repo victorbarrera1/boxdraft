@@ -8,6 +8,7 @@ from boxdraft.backends import (
     BackendError,
     CapiBackend,
     CliBackend,
+    FatalBackendError,
     ReplayBackend,
     make_backend,
 )
@@ -35,6 +36,13 @@ def test_cli_failure_is_reported(fake_cli, model):
     be = CliBackend(model, str(fake_cli))
     with pytest.raises(BackendError, match="exit 1.*failed to load image"):
         be.detect(Path("broken.jpg"), PROMPT)
+
+
+def test_cli_model_load_failure_is_fatal(fake_cli, tmp_path):
+    bad = tmp_path / "invalid.gguf"
+    bad.write_bytes(b"x")
+    with pytest.raises(FatalBackendError, match="could not load"):
+        CliBackend(bad, str(fake_cli)).detect(Path("a.jpg"), PROMPT)
 
 
 def test_cli_missing_binary_or_model(model, tmp_path):
@@ -110,7 +118,7 @@ def test_real_cli_reports_invalid_model(tmp_path):
     bad.write_bytes(b"not a gguf")
     img = tmp_path / "x.png"
     img.write_bytes(b"")
-    with pytest.raises(BackendError, match="failed to load model"):
+    with pytest.raises(FatalBackendError, match="failed to load model"):
         CliBackend(bad, REAL_CLI).detect(img, PROMPT)
 
 
