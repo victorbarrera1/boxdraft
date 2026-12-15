@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fafafa; --fg:#1d1d1f; --muted:#6b6b70; --card:#fff;
+          --line:#e3e3e6; --flag:#d97706; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --fg:#ececef; --muted:#9a9aa1;
+          --card:#1f1f22; --line:#2e2e33; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--line);
+           padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  h1 { font-size:15px; margin:0 8px 0 0; }
+  .chip { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border:1px solid var(--line);
+          border-radius:999px; cursor:pointer; user-select:none; }
+  .chip i { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .chip.off { opacity:.4; }
+  select, button { font:inherit; padding:3px 8px; border-radius:6px; border:1px solid var(--line);
+                   background:var(--card); color:var(--fg); cursor:pointer; }
+  .muted { color:var(--muted); }
+  main { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; padding:16px; }
+  figure { margin:0; background:var(--card); border:1px solid var(--line); border-radius:10px;
+           overflow:hidden; }
+  figure.flagged { outline:2px solid var(--flag); }
+  .stage { position:relative; cursor:zoom-in; background:#0001; }
+  .stage img { display:block; width:100%; height:auto; }
+  .stage svg { position:absolute; inset:0; width:100%; height:100%; }
+  figcaption { padding:8px 10px; display:flex; justify-content:space-between; gap:8px; align-items:start; }
+  .name { word-break:break-all; }
+  .warn { color:var(--flag); }
+  .err { color:#dc2626; }
+  dialog { max-width:96vw; max-height:96vh; padding:0; border:0; border-radius:10px; background:var(--card); }
+  dialog .stage { cursor:zoom-out; }
+  dialog img { max-height:88vh; width:auto; max-width:94vw; }
+  dialog p { margin:8px 12px; }
+  text { font:600 13px system-ui, sans-serif; paint-order:stroke; stroke:#000a; stroke-width:3px; fill:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>boxdraft review</h1>
+  <span id="summary" class="muted"></span>
+  <span id="chips"></span>
+  <select id="show">
+    <option value="all">All images</option>
+    <option value="empty">No boxes</option>
+    <option value="unmatched">Unmatched labels</option>
+    <option value="flagged">Flagged</option>
+    <option value="errors">Failed</option>
+  </select>
+  <button id="export" title="Download the list of flagged images">Download flagged (0)</button>
+  <span class="muted">Click an image to enlarge, F to flag it.</span>
+</header>
+<main id="grid"></main>
+<dialog id="zoom"></dialog>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const KEY = 'boxdraft-flags:' + location.pathname;
+const flags = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+const hidden = new Set();
+const el = (tag, attrs = {}, ...kids) => {
+  const ns = ['svg','rect','text','g'].includes(tag) ? 'http://www.w3.org/2000/svg' : null;
+  const n = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  for (const k of kids) n.append(k);
+  return n;
+};
+function overlay(img) {
+  const svg = el('svg', {viewBox: `0 0 ${img.width} ${img.height}`, preserveAspectRatio: 'none'});
+  const sw = Math.max(2, Math.round(Math.max(img.width, img.height) / 300));
+  for (const b of img.boxes) {
+    if (hidden.has(b.class)) continue;
+    const [x1, y1, x2, y2] = b.box, c = D.colors[b.class];
+    svg.append(el('rect', {x: x1, y: y1, width: x2 - x1, height: y2 - y1, fill: 'none',
+                           stroke: c, 'stroke-width': sw}));
+    const t = el('text', {x: x1 + sw, y: Math.max(y1 - sw, 14), style: `font-size:${sw * 6}px`},
+                 D.classes[b.class]);
+    svg.append(t);
+  }
+  return svg;
+}
+function stage(img) {
+  const s = el('div', {class: 'stage'}, el('img', {src: img.src, alt: img.file, loading: 'lazy'}));
+  if (!img.error) s.append(overlay(img));
+  return s;
+}
+function matches(img, mode) {
+  if (mode === 'errors') return !!img.error;
+  if (img.error) return mode === 'all';
+  if (mode === 'empty') return img.boxes.length === 0;
+  if (mode === 'unmatched') return img.unmatched.length > 0;
+  if (mode === 'flagged') return flags.has(img.file);
+  return true;
+}
+function caption(img) {
+  const left = el('div', {}, el('div', {class: 'name'}, img.file));
+  if (img.error) left.append(el('div', {class: 'err'}, img.error));
+  else {
+    const counts = {};
+    for (const b of img.boxes) counts[D.classes[b.class]] = (counts[D.classes[b.class]] || 0) + 1;
+    const txt = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ') || 'no boxes';
+    left.append(el('div', {class: 'muted'}, txt));
+    if (img.unmatched.length) left.append(el('div', {class: 'warn'}, 'unmatched: ' + [...new Set(img.unmatched)].join(', ')));
+    if (img.exif_rotated) left.append(el('div', {class: 'warn'}, 'EXIF rotation: check orientation'));
+  }
+  const btn = el('button', {}, flags.has(img.file) ? 'Unflag' : 'Flag');
+  btn.onclick = (e) => { e.stopPropagation(); toggle(img.file); };
+  return el('figcaption', {}, left, btn);
+}
+let current = null;
+function render() {
+  const mode = document.getElementById('show').value;
+  const grid = document.getElementById('grid');
+  grid.replaceChildren();
+  for (const img of D.images.filter(i => matches(i, mode))) {
+    const fig = el('figure', {class: flags.has(img.file) ? 'flagged' : ''}, stage(img), caption(img));
+    fig.onmouseenter = () => { current = img.file; };
+    fig.querySelector('.stage').onclick = () => zoom(img);
+    grid.append(fig);
+  }
+  document.getElementById('export').textContent = `Download flagged (${flags.size})`;
+}
+function toggle(file) {
+  flags.has(file) ? flags.delete(file) : flags.add(file);
+  localStorage.setItem(KEY, JSON.stringify([...flags]));
+  render();
+}
+function zoom(img) {
+  const d = document.getElementById('zoom');
+  const s = stage(img);
+  s.onclick = () => d.close();
+  d.replaceChildren(s, el('p', {}, img.file));
+  d.showModal();
+}
+const s = D.stats;
+document.getElementById('summary').textContent = `${s.images} images · ${s.boxes} boxes` +
+  (s.errors.length ? ` · ${s.errors.length} failed` : '');
+const chips = document.getElementById('chips');
+D.classes.forEach((name, i) => {
+  const chip = el('span', {class: 'chip', title: 'Show or hide this class'},
+                  el('i', {style: `background:${D.colors[i]}`}), `${name} (${s.per_class[name]})`);
+  chip.onclick = () => { hidden.has(i) ? hidden.delete(i) : hidden.add(i);
+                         chip.classList.toggle('off'); render(); };
+  chips.append(chip);
+});
+document.getElementById('show').onchange = render;
+document.getElementById('export').onclick = () => {
+  const blob = new Blob([JSON.stringify({flagged: [...flags].sort()}, null, 1)], {type: 'application/json'});
+  const a = el('a', {href: URL.createObjectURL(blob), download: 'flagged.json'});
+  a.click();
+};
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'f' || e.key === 'F') && current && !e.metaKey && !e.ctrlKey) toggle(current);
+});
+render();
+</script>
+</body>
+</html>
