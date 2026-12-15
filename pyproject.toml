@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boxdraft"
+version = "0.1.0"
+description = "Draft object-detection datasets from a text prompt, locally, with locate-anything.cpp"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Victor Barrera" }]
+keywords = ["object-detection", "auto-labeling", "dataset", "yolo", "coco", "open-vocabulary", "ggml"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+dependencies = ["Pillow>=9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.4"]
+
+[project.scripts]
+boxdraft = "boxdraft.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/victorbarrera1/boxdraft"
+Issues = "https://github.com/victorbarrera1/boxdraft/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+boxdraft = ["review_template.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
