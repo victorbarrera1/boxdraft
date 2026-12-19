@@ -163,3 +163,103 @@ def test_replay_backend_works_with_live_frames(tmp_path, recorded):
     result = session.process(frame(644, 504))
     assert result.error is None
     assert {session.names[b["class"]] for b in result.boxes} >= {"person"}
+
+
+def test_draw_puts_boxes_and_status_on_a_copy(tmp_path):
+    from boxdraft.live import PALETTE, draw
+
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run", max_side=0)
+    image = frame(value=90)
+    result = session.process(image)
+    canvas = draw(cv2, image, result, session.names, ["status line"])
+    assert (image == 90).all(), "the camera frame itself stays untouched"
+    assert tuple(canvas[100, 10]) == PALETTE[0]  # left edge of the box
+    assert (canvas[478, 300:600] == 0).all()  # black status bar
+    assert canvas[455:480, 0:200].max() == 255  # with white text
+    assert (canvas[300, 300] == 90).all()  # outside the box
+
+
+def test_draw_rescales_boxes_to_a_different_display_size(tmp_path):
+    from boxdraft.live import PALETTE, draw
+
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run", max_side=0)
+    result = session.process(frame(640, 480))
+    canvas = draw(cv2, frame(320, 240), result, session.names, [])
+    assert tuple(canvas[50, 5]) == PALETTE[0]
+
+
+def test_draw_skips_failed_results(tmp_path):
+    from boxdraft.live import draw
+
+    session = LiveSession(
+        FakeBackend(error=BackendError("x")), parse_class_spec("person"), tmp_path / "run"
+    )
+    canvas = draw(cv2, frame(), session.process(frame()), session.names, [])
+    assert (canvas == 90).all()
+
+
+class SlowBackend(FakeBackend):
+    """Blocks in detect() until released, to check which frame the worker picks."""
+
+    def __init__(self):
+        super().__init__()
+        import threading
+
+        self.release = threading.Event()
+        self.started = threading.Event()
+        self.seen = []
+
+    def detect(self, image, prompt):
+        self.seen.append(int(cv2.imread(str(image))[0, 0, 0]))
+        self.started.set()
+        self.release.wait(5)
+        self.release.clear()
+        return super().detect(image, prompt)
+
+
+def wait_for(cond, timeout=5.0):
+    import time
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_async_detector_skips_to_the_newest_frame(tmp_path):
+    from boxdraft.live import AsyncDetector
+
+    backend = SlowBackend()
+    session = LiveSession(backend, parse_class_spec("person"), tmp_path / "run", max_side=0)
+    det = AsyncDetector(session)
+    try:
+        det.submit(frame(value=10))
+        assert backend.started.wait(5)
+        assert det.busy and det.latest() is None
+        det.submit(frame(value=100))  # replaced before the worker gets to it
+        det.submit(frame(value=200))
+        backend.release.set()
+        assert wait_for(lambda: det.latest() is not None)
+        backend.release.set()
+        assert wait_for(lambda: len(backend.seen) == 2 and not det.busy)
+        assert backend.seen == [10, 200]
+        assert int(det.latest().frame[0, 0, 0]) == 200
+    finally:
+        backend.release.set()
+        det.close()
+
+
+def test_async_detector_raises_fatal_errors_on_the_ui_thread(tmp_path):
+    from boxdraft.live import AsyncDetector
+
+    session = LiveSession(
+        FakeBackend(error=FatalBackendError("no model")), parse_class_spec("person"), tmp_path
+    )
+    det = AsyncDetector(session)
+    det.submit(frame())
+    assert wait_for(lambda: det.fatal is not None)
+    with pytest.raises(FatalBackendError):
+        det.latest()
+    det.close()
