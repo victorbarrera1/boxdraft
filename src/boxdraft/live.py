@@ -12,6 +12,7 @@ OpenCV is only needed here, so it is imported lazily (``pip install 'boxdraft[li
 from __future__ import annotations
 
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -25,6 +26,21 @@ from .postprocess import Filters
 from .runner import LABELS_FILE, _write_json, label_image, load_labels, plan_prompts
 
 JPEG_QUALITY = 95
+# Distinct BGR colors, one per class (cycled).
+PALETTE = [
+    (56, 56, 255),
+    (151, 157, 255),
+    (31, 112, 255),
+    (29, 178, 255),
+    (49, 210, 207),
+    (10, 249, 72),
+    (23, 204, 146),
+    (134, 219, 61),
+    (211, 188, 0),
+    (255, 149, 0),
+    (255, 55, 82),
+    (236, 24, 203),
+]
 
 
 class LiveError(RuntimeError):
@@ -200,3 +216,88 @@ class LiveSession:
                 "images": self.records,
             },
         )
+
+
+def draw(cv2: Any, image: Any, result: Result | None, names: list[str], status: list[str]) -> Any:
+    """Copy of ``image`` with the result's boxes, class names and a status bar."""
+    canvas = image.copy()
+    height, width = canvas.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    if result is not None and not result.error:
+        src_h, src_w = result.frame.shape[:2]
+        sx, sy = width / src_w, height / src_h
+        for b in result.boxes:
+            color = PALETTE[b["class"] % len(PALETTE)]
+            x1, y1, x2, y2 = b["box"]
+            p1 = (round(x1 * sx), round(y1 * sy))
+            p2 = (round(x2 * sx), round(y2 * sy))
+            cv2.rectangle(canvas, p1, p2, color, 2)
+            text = names[b["class"]]
+            (tw, th), base = cv2.getTextSize(text, font, 0.5, 1)
+            top = max(p1[1] - th - base - 2, 0)
+            cv2.rectangle(canvas, (p1[0], top), (p1[0] + tw + 4, top + th + base + 2), color, -1)
+            cv2.putText(canvas, text, (p1[0] + 2, top + th + 1), font, 0.5, (0, 0, 0), 1)
+    line_h = 20
+    bar_top = height - line_h * len(status) - 6
+    if status:
+        cv2.rectangle(canvas, (0, bar_top), (width, height), (0, 0, 0), -1)
+    for i, line in enumerate(status):
+        y = bar_top + line_h * (i + 1)
+        cv2.putText(canvas, line, (6, y), font, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    return canvas
+
+
+class AsyncDetector:
+    """Runs ``session.process`` on a background thread, always on the newest frame.
+
+    Frames submitted while the model is busy replace each other, so the model never
+    falls behind the camera; ``latest()`` returns the most recent finished result.
+    """
+
+    def __init__(self, session: LiveSession):
+        self._session = session
+        self._cond = threading.Condition()
+        self._pending: Any = None
+        self._result: Result | None = None
+        self._stop = False
+        self.busy = False
+        self.fatal: BaseException | None = None
+        self._thread = threading.Thread(target=self._loop, name="boxdraft-live", daemon=True)
+        self._thread.start()
+
+    def submit(self, frame: Any) -> None:
+        with self._cond:
+            self._pending = frame.copy()
+            self._cond.notify()
+
+    def latest(self) -> Result | None:
+        with self._cond:
+            if self.fatal is not None:
+                raise self.fatal
+            return self._result
+
+    def _loop(self) -> None:
+        while True:
+            with self._cond:
+                while self._pending is None and not self._stop:
+                    self._cond.wait()
+                if self._stop:
+                    return
+                frame, self._pending = self._pending, None
+                self.busy = True
+            try:
+                result = self._session.process(frame)
+            except BaseException as exc:  # surfaced to the UI thread by latest()
+                with self._cond:
+                    self.fatal = exc
+                    self.busy = False
+                return
+            with self._cond:
+                self._result = result
+                self.busy = False
+
+    def close(self, timeout: float = 1.0) -> None:
+        with self._cond:
+            self._stop = True
+            self._cond.notify()
+        self._thread.join(timeout)
