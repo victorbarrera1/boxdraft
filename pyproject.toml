@@ -11,7 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Victor Barrera" }]
-keywords = ["object-detection", "auto-labeling", "dataset", "yolo", "coco", "open-vocabulary", "ggml"]
+keywords = ["object-detection", "auto-labeling", "dataset", "yolo", "coco", "open-vocabulary", "ggml", "webcam"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -21,6 +21,7 @@ classifiers = [
 dependencies = ["Pillow>=9"]
 
 [project.optional-dependencies]
+live = ["opencv-python>=4.8"]
 dev = ["pytest>=7", "ruff>=0.4"]
 
 [project.scripts]

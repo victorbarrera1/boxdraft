@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `boxdraft live`: show detections on a webcam or a video file, with the model
+  running in the background on the newest frame. Keys save the frame the boxes
+  belong to, pause detection or quit; saved frames form a run folder that
+  `review` and `export` read. Options for camera index, model input size,
+  auto-save, frame stride and a window-less mode.
+- `live` extra (`pip install 'boxdraft[live]'`) that installs OpenCV.
+- [docs/live.md](docs/live.md): building locate-anything.cpp on macOS, Linux
+  and Windows, choosing a model, and the speed to expect.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
