@@ -289,6 +289,9 @@ class GuiStub:
     def namedWindow(self, *a):  # noqa: N802 - OpenCV's names
         pass
 
+    def resizeWindow(self, name, width, height):  # noqa: N802
+        self.size = (width, height)
+
     def imshow(self, name, image):
         self.shown.append(image)
 
@@ -370,6 +373,7 @@ def test_window_keys_save_pause_and_quit(tmp_path):
     assert len(summary.saved) == 1 and any(line.startswith("saved ") for line in lines)
     assert len(gui.shown) == 3 and gui.closed
     assert gui.shown[0].shape == (240, 320, 3)
+    assert gui.size == (320, 240)  # the window opens at the frame's size
 
 
 def test_camera_runs_in_the_background_and_quits(tmp_path):
