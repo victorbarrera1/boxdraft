@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .backends import BackendError, make_backend
+from .backends import Backend, BackendError, make_backend
 from .classes import ClassMap, ClassSpecError, load_class_file, parse_class_spec
 from .exporters import FORMATS, ExportError, export
 from .postprocess import Filters
@@ -34,9 +34,29 @@ def _add_class_args(p: argparse.ArgumentParser) -> None:
     )
 
 
-def cmd_label(args: argparse.Namespace) -> int:
-    classmap = _classes(args)
-    backend = make_backend(
+def _add_backend_args(p: argparse.ArgumentParser, *, backend: str, mode: str) -> None:
+    p.add_argument("--backend", choices=["cli", "capi", "replay"], default=backend)
+    p.add_argument("--model", help="LocateAnything GGUF (or LOCATE_ANYTHING_MODEL)")
+    p.add_argument("--cli-bin", help="locate-anything-cli path (or LOCATE_ANYTHING_CLI)")
+    p.add_argument("--lib", help="liblocate_anything shared library (or LOCATE_ANYTHING_LIB)")
+    p.add_argument("--replay-dir", help="folder of recorded <image stem>.json detections")
+    p.add_argument("--mode", choices=["hybrid", "slow", "fast"], default=mode)
+    p.add_argument("--threads", type=int, default=0, help="CPU threads, 0 = auto")
+    p.add_argument("--timeout", type=float, help="seconds per image (cli backend)")
+
+
+def _add_filter_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--min-size", type=float, default=2.0, help="drop boxes thinner than this (px)")
+    p.add_argument(
+        "--max-area", type=float, default=1.0, help="drop boxes covering more of the image"
+    )
+    p.add_argument(
+        "--dedupe-iou", type=float, default=0.9, help="IoU above which same-class boxes merge"
+    )
+
+
+def _backend(args: argparse.Namespace) -> Backend:
+    return make_backend(
         args.backend,
         model=args.model,
         mode=args.mode,
@@ -46,7 +66,16 @@ def cmd_label(args: argparse.Namespace) -> int:
         replay_dir=args.replay_dir,
         timeout=args.timeout,
     )
-    filters = Filters(min_size=args.min_size, max_area=args.max_area, dedupe_iou=args.dedupe_iou)
+
+
+def _filters(args: argparse.Namespace) -> Filters:
+    return Filters(min_size=args.min_size, max_area=args.max_area, dedupe_iou=args.dedupe_iou)
+
+
+def cmd_label(args: argparse.Namespace) -> int:
+    classmap = _classes(args)
+    backend = _backend(args)
+    filters = _filters(args)
     progress = None if args.quiet else (lambda msg: print(msg, file=sys.stderr))
     try:
         summary = run(
@@ -121,21 +150,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("source", help="image file or folder (searched recursively)")
     p.add_argument("--out", required=True, help="run folder (cache, labels.json, exports)")
     _add_class_args(p)
-    p.add_argument("--backend", choices=["cli", "capi", "replay"], default="cli")
-    p.add_argument("--model", help="LocateAnything GGUF (or LOCATE_ANYTHING_MODEL)")
-    p.add_argument("--cli-bin", help="locate-anything-cli path (or LOCATE_ANYTHING_CLI)")
-    p.add_argument("--lib", help="liblocate_anything shared library (or LOCATE_ANYTHING_LIB)")
-    p.add_argument("--replay-dir", help="folder of recorded <image stem>.json detections")
-    p.add_argument("--mode", choices=["hybrid", "slow", "fast"], default="hybrid")
-    p.add_argument("--threads", type=int, default=0, help="CPU threads, 0 = auto")
-    p.add_argument("--timeout", type=float, help="seconds per image (cli backend)")
-    p.add_argument("--min-size", type=float, default=2.0, help="drop boxes thinner than this (px)")
-    p.add_argument(
-        "--max-area", type=float, default=1.0, help="drop boxes covering more of the image"
-    )
-    p.add_argument(
-        "--dedupe-iou", type=float, default=0.9, help="IoU above which same-class boxes merge"
-    )
+    _add_backend_args(p, backend="cli", mode="hybrid")
+    _add_filter_args(p)
     p.add_argument("--limit", type=int, help="only the first N images")
     p.add_argument("--fail-fast", action="store_true", help="stop at the first failed image")
     p.add_argument("--quiet", action="store_true")
