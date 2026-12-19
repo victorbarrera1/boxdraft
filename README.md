@@ -49,6 +49,7 @@ boxdraft needs Python 3.10+ and a build of locate-anything.cpp.
 
 ```sh
 pip install git+https://github.com/victorbarrera1/boxdraft
+# with the webcam mode: pip install 'boxdraft[live] @ git+https://github.com/victorbarrera1/boxdraft'
 ```
 
 Build locate-anything.cpp and download a model, following
@@ -89,6 +90,25 @@ yolo train data=run/yolo/data.yaml model=yolo11n.pt   # or any YOLO/COCO/VOC tra
 ```
 
 `boxdraft prompt --classes "..."` prints the exact prompt that will be sent.
+
+## Live mode (webcam)
+
+```sh
+pip install 'boxdraft[live]'      # adds OpenCV
+boxdraft live --classes "person, cup, phone=cell phone|phone"
+```
+
+`boxdraft live` shows your camera with the boxes LocateAnything-3B finds for your classes.
+Press `s` to save the frame the boxes belong to, space to pause, `q` to quit. Saved frames
+form a run folder (`boxdraft-live/` by default), so `boxdraft review boxdraft-live` and
+`boxdraft export boxdraft-live --format yolo` work as usual. `--video clip.mp4` reads a
+file instead of the camera, and `--auto-save` keeps every frame the model finishes.
+
+It is not real time: the model takes seconds per frame on a CPU, so the picture keeps
+moving while the newest frame is detected in the background. It uses the `capi` backend
+by default, which keeps the model loaded between frames.
+[docs/live.md](docs/live.md) walks through building the engine on macOS, Linux and
+Windows, choosing a model and the speed to expect.
 
 ## Classes
 
