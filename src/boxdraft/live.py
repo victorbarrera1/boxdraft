@@ -14,6 +14,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +27,8 @@ from .postprocess import Filters
 from .runner import LABELS_FILE, _write_json, label_image, load_labels, plan_prompts
 
 JPEG_QUALITY = 95
+WINDOW = "boxdraft live"
+KEYS_HELP = "s save   space pause   q quit"
 # Distinct BGR colors, one per class (cycled).
 PALETTE = [
     (56, 56, 255),
@@ -301,3 +304,122 @@ class AsyncDetector:
             self._stop = True
             self._cond.notify()
         self._thread.join(timeout)
+
+
+@dataclass
+class LiveSummary:
+    results: int = 0
+    failed: int = 0
+    saved: list[Path] = field(default_factory=list)
+
+
+def _open_source(cv2: Any, source: int | str) -> Any:
+    cap = cv2.VideoCapture(source)
+    if not cap.isOpened():
+        if isinstance(source, int):
+            raise LiveError(
+                f"could not open camera {source}. Check that no other app is using it; "
+                "on macOS allow camera access for your terminal in System Settings > "
+                "Privacy & Security > Camera, then try again (or try --camera 1)"
+            )
+        raise LiveError(f"could not open video {source}")
+    return cap
+
+
+def run_live(
+    session: LiveSession,
+    source: int | str,
+    *,
+    window: bool = True,
+    auto_save: bool = False,
+    stride: int = 1,
+    max_results: int | None = None,
+    say: Callable[[str], None] | None = None,
+) -> LiveSummary:
+    """Show detections on a camera (``int``) or a video file (path).
+
+    With a camera the model runs in the background on the newest frame. A video file
+    is read frame by frame instead: every ``stride``-th frame goes through the model
+    and the file waits for it, so results do not depend on how fast the machine is.
+    Keys in the window: ``s`` saves the frame the boxes belong to, space pauses
+    detection, ``q`` or Esc quits.
+    """
+    cv2 = session.cv2
+    say = say or (lambda _msg: None)
+    camera = isinstance(source, int)
+    cap = _open_source(cv2, source)
+    summary = LiveSummary()
+    detector = AsyncDetector(session) if camera else None
+    shown: Result | None = None
+    paused = False
+    index = 0
+    classes = ", ".join(session.names)
+    if window:
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+
+    def handle(result: Result) -> None:
+        summary.results += 1
+        if result.error:
+            summary.failed += 1
+        say(f"[{summary.results}] {result.summary(session.names)}")
+        if auto_save and not result.error:
+            summary.saved.append(session.save(result))
+
+    try:
+        while max_results is None or summary.results < max_results:
+            ok, image = cap.read()
+            if not ok:
+                if camera:
+                    raise LiveError("the camera stopped sending frames")
+                break
+            if camera:
+                assert detector is not None
+                if not paused:
+                    detector.submit(image)
+                latest = detector.latest()
+                if latest is not None and latest is not shown:
+                    handle(latest)
+                    shown = latest
+            else:
+                index += 1
+                if (index - 1) % max(stride, 1):
+                    continue
+                shown = session.process(image)
+                handle(shown)
+            if not window:
+                continue
+            status = [f"{classes} | saved {session.saved}"]
+            if paused:
+                status[0] += " | paused"
+            elif shown is None:
+                status[0] += " | running the model on the first frame..."
+            elif shown.error:
+                status[0] += f" | error: {shown.error}"[:120]
+            else:
+                age = time.monotonic() - shown.finished
+                status[0] += f" | {shown.seconds:.1f} s per frame, boxes from {age:.0f} s ago"
+            status.append(KEYS_HELP)
+            cv2.imshow(
+                WINDOW, draw(cv2, image if camera else shown.frame, shown, session.names, status)
+            )
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), 27):
+                break
+            if key == ord(" "):
+                paused = not paused
+            elif key == ord("s"):
+                if shown is not None and not shown.error:
+                    path = session.save(shown)
+                    summary.saved.append(path)
+                    say(f"saved {path}")
+                else:
+                    say("nothing to save yet")
+            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                break
+    finally:
+        cap.release()
+        if detector is not None:
+            detector.close()
+        if window:
+            cv2.destroyAllWindows()
+    return summary
