@@ -5,6 +5,11 @@ through locate-anything.cpp, and draws the boxes it finds for the classes you ty
 Press `s` to keep a frame with its boxes; the frames you keep form a run folder that
 `boxdraft review` and `boxdraft export` read like any other.
 
+![The live window, with boxes and the status bar](live.jpg)
+
+<sub>The live window running on a video of a COCO image, with detections that
+LocateAnything-3B produced for it (recorded by locate-anything.cpp), not a live camera.</sub>
+
 **It is not real time.** LocateAnything-3B is a 3B-parameter vision-language model, so one
 frame takes seconds, not milliseconds (see [How fast is it](#how-fast-is-it)). The camera
 picture keeps moving while the model works on the newest frame in the background, and
