@@ -121,7 +121,7 @@ def cmd_live(args: argparse.Namespace) -> int:
             filters=_filters(args),
             max_side=args.size,
         )
-        source = args.video if args.video else args.camera
+        source = args.video if args.video else (args.camera or 0)
         summary = run_live(
             session,
             source,
@@ -203,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("live", help="show detections on a webcam or video and save labeled frames")
     src = p.add_mutually_exclusive_group()
-    src.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
+    src.add_argument("--camera", type=int, help="camera index (default 0)")
     src.add_argument("--video", help="video file instead of a camera")
     p.add_argument(
         "--out", default="boxdraft-live", help="run folder for saved frames (default boxdraft-live)"
