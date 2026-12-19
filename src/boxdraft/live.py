@@ -29,6 +29,7 @@ from .runner import LABELS_FILE, _write_json, label_image, load_labels, plan_pro
 JPEG_QUALITY = 95
 WINDOW = "boxdraft live"
 KEYS_HELP = "s save   space pause   q quit"
+MAX_WINDOW = 1280
 # Distinct BGR colors, one per class (cycled).
 PALETTE = [
     (56, 56, 255),
@@ -355,7 +356,9 @@ def run_live(
     index = 0
     classes = ", ".join(session.names)
     if window:
-        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+        # Resizable, without the toolbar some OpenCV builds add.
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | getattr(cv2, "WINDOW_GUI_NORMAL", 0))
+    sized = False
 
     def handle(result: Result) -> None:
         summary.results += 1
@@ -399,9 +402,13 @@ def run_live(
                 age = time.monotonic() - shown.finished
                 status[0] += f" | {shown.seconds:.1f} s per frame, boxes from {age:.0f} s ago"
             status.append(KEYS_HELP)
-            cv2.imshow(
-                WINDOW, draw(cv2, image if camera else shown.frame, shown, session.names, status)
-            )
+            canvas = draw(cv2, image if camera else shown.frame, shown, session.names, status)
+            if not sized:  # open at the frame's size, at most MAX_WINDOW on the long side
+                height, width = canvas.shape[:2]
+                fit = min(1.0, MAX_WINDOW / max(width, height))
+                cv2.resizeWindow(WINDOW, round(width * fit), round(height * fit))
+                sized = True
+            cv2.imshow(WINDOW, canvas)
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
