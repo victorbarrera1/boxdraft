@@ -263,3 +263,130 @@ def test_async_detector_raises_fatal_errors_on_the_ui_thread(tmp_path):
     with pytest.raises(FatalBackendError):
         det.latest()
     det.close()
+
+
+def write_video(path, values, size=(320, 240)):
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, size)
+    assert writer.isOpened()
+    for v in values:
+        writer.write(frame(*size, value=v))
+    writer.release()
+    return path
+
+
+class GuiStub:
+    """Real OpenCV with the window functions replaced: records frames, plays back keys."""
+
+    def __init__(self, keys=(), frames=None):
+        self._keys = list(keys)
+        self._frames = frames
+        self.shown = []
+        self.closed = False
+
+    def __getattr__(self, name):
+        return getattr(cv2, name)
+
+    def namedWindow(self, *a):  # noqa: N802 - OpenCV's names
+        pass
+
+    def imshow(self, name, image):
+        self.shown.append(image)
+
+    def waitKey(self, delay):  # noqa: N802
+        key = self._keys.pop(0) if self._keys else None
+        return ord(key) if key else -1
+
+    def getWindowProperty(self, *a):  # noqa: N802
+        return 1.0
+
+    def destroyAllWindows(self):  # noqa: N802
+        self.closed = True
+
+    def VideoCapture(self, source):  # noqa: N802
+        if self._frames is None:
+            return cv2.VideoCapture(source)
+        return FakeCamera(self._frames)
+
+
+class FakeCamera:
+    def __init__(self, frames):
+        self.frames = frames
+        self.released = False
+
+    def isOpened(self):  # noqa: N802
+        return True
+
+    def read(self):
+        import time
+
+        time.sleep(0.005)
+        return True, frame(320, 240, value=self.frames)
+
+    def release(self):
+        self.released = True
+
+
+def test_video_file_headless_with_stride_and_auto_save(tmp_path):
+    from boxdraft.live import run_live
+
+    video = write_video(tmp_path / "clip.avi", [10, 40, 70, 100, 130, 160, 190])
+    backend = FakeBackend()
+    session = LiveSession(backend, parse_class_spec("person"), tmp_path / "run")
+    lines = []
+    summary = run_live(
+        session, str(video), window=False, auto_save=True, stride=3, say=lines.append
+    )
+    assert summary.results == 3  # frames 1, 4 and 7
+    assert len(summary.saved) == 3 and all(p.is_file() for p in summary.saved)
+    assert len(load_labels(tmp_path / "run")["images"]) == 3
+    assert lines[0].startswith("[1] ") and "1 boxes: person" in lines[0]
+
+
+def test_video_max_results_stops_early(tmp_path):
+    from boxdraft.live import run_live
+
+    video = write_video(tmp_path / "clip.avi", [10] * 6)
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run")
+    assert run_live(session, str(video), window=False, max_results=2).results == 2
+
+
+def test_missing_video_or_camera_is_a_clear_error(tmp_path):
+    from boxdraft.live import run_live
+
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run")
+    with pytest.raises(LiveError, match="could not open video"):
+        run_live(session, str(tmp_path / "nope.avi"), window=False)
+
+
+def test_window_keys_save_pause_and_quit(tmp_path):
+    from boxdraft.live import run_live
+
+    video = write_video(tmp_path / "clip.avi", [10, 40, 70, 100])
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run")
+    session.cv2 = gui = GuiStub(keys=["s", " ", "q"])
+    lines = []
+    summary = run_live(session, str(video), say=lines.append)
+    assert summary.results == 3  # quit after the third frame
+    assert len(summary.saved) == 1 and any(line.startswith("saved ") for line in lines)
+    assert len(gui.shown) == 3 and gui.closed
+    assert gui.shown[0].shape == (240, 320, 3)
+
+
+def test_camera_runs_in_the_background_and_quits(tmp_path):
+    from boxdraft.live import run_live
+
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run")
+    session.cv2 = GuiStub(frames=77)
+    summary = run_live(session, 0, window=False, auto_save=True, max_results=2)
+    assert summary.results == 2 and len(summary.saved) == 2
+    assert int(cv2.imread(str(summary.saved[0]))[0, 0, 0]) in range(70, 85)
+
+
+def test_camera_window_shows_live_frames_until_quit(tmp_path):
+    from boxdraft.live import run_live
+
+    session = LiveSession(FakeBackend(), parse_class_spec("person"), tmp_path / "run")
+    session.cv2 = gui = GuiStub(keys=[None] * 5 + ["q"], frames=50)
+    summary = run_live(session, 0)
+    assert len(gui.shown) == 6 and gui.closed
+    assert summary.saved == []
